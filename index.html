@@ -1398,8 +1398,52 @@
 
     let roleCheck = null;
     function applyFirebaseUserRole(user) {
-      if (!roleCheck) roleCheck = checkAndApplyRole(user).finally(() => roleCheck = null);
-      return roleCheck;
+      if (!roleCheck) roleCheck = const FIREBASE_ROLE_BY_UID = {
+      'wAkCjyqeSJULcKblkXizjCHvrcs2': 'admin',
+      '5EETZ2AswIdfzvIajv5BB8XZsoA2': 'admin'
+    };
+
+    async function checkAndApplyRole(user) {
+      if (!user) return;
+      if (user.uid === FAMILY_SHARED_UID) {
+        currentRole = 'family';
+        showFamilyBranchSelection();
+        return;
+      }
+
+      let allowed = false;
+
+      try {
+        const baseUrl = (config?.firebaseUrl || '').trim().replace(/\/+$/, '');
+        if (baseUrl) {
+          const idToken = await user.getIdToken();
+          const url = `${baseUrl}/admins/${encodeURIComponent(user.uid)}.json?auth=${encodeURIComponent(idToken)}`;
+          const res = await fetch(url);
+          if (res.ok) {
+            allowed = (await res.json()) === true;
+          } else {
+            console.warn('checkAndApplyRole: risposta RTDB non ok', res.status, await res.text());
+          }
+        }
+      } catch (e) {
+        console.error('checkAndApplyRole: errore fetch /admins', e);
+      }
+
+      // Fallback solo sui due UID animatori se /admins non è ancora raggiungibile
+      if (!allowed && FIREBASE_ROLE_BY_UID[user.uid]) {
+        allowed = true;
+      }
+
+      if (!allowed) {
+        await firebase.auth().signOut();
+        alert("Questo account non è abilitato (o la connessione non funziona).");
+        return;
+      }
+
+      const mappedRole = FIREBASE_ROLE_BY_UID[user.uid];
+      currentRole = mappedRole === 'cashier' ? 'cashier' : 'admin';
+      currentAnimatorName = currentRole === 'cashier' ? 'Cassiera' : (user.email || user.displayName || 'Animatore');
+      setupView();
     }
 
     async function checkAndApplyRole(user) {
